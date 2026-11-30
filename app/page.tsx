@@ -5,6 +5,7 @@ import { Hero } from "@/components/sections/Hero";
 import { Method } from "@/components/sections/Method";
 import { Pipeline } from "@/components/sections/Pipeline";
 import { Stress } from "@/components/sections/Stress";
+import { Itch } from "@/components/sections/itch";
 
 export default function Page() {
   return (
@@ -15,6 +16,7 @@ export default function Page() {
         <Evolution />
         <Stress />
         <Pipeline />
+        <Itch />
         <Method />
       </main>
       <Footer />
