@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { fmtPrice, toTicks } from "@/lib/live/format";
 import type { Side } from "@/lib/live/protocol";
 import { liveSocket } from "@/lib/live/socket";
@@ -56,18 +56,21 @@ export function OrderForm({ picked }: OrderFormProps) {
 
   const mid = bids.length && asks.length ? (bids[0][0] + asks[0][0]) / 2 : null;
 
-  // Start the price at the mid, once.
-  useEffect(() => {
-    if (mid != null && priceText === "") setPriceText(fmtPrice(Math.round(mid)));
-  }, [mid, priceText]);
+  // Start the price at the mid, once. Same rule as before (fills whenever the field is
+  // empty), but done while rendering because setState inside an effect cascades renders.
+  if (mid != null && priceText === "") {
+    setPriceText(fmtPrice(Math.round(mid)));
+  }
 
-  // Follow clicks on the order book.
-  useEffect(() => {
+  // Follow clicks on the order book: react when `picked` changes, not on every render.
+  const [prevPicked, setPrevPicked] = useState(picked);
+  if (picked !== prevPicked) {
+    setPrevPicked(picked);
     if (picked) {
       setPriceText(fmtPrice(picked.price));
       setKind("limit");
     }
-  }, [picked]);
+  }
 
   const qty = Number(qtyText);
   const price = Number(priceText);
@@ -100,84 +103,84 @@ export function OrderForm({ picked }: OrderFormProps) {
   return (
     <Panel title="Place order" delay={0.1} right={`max ${maxQty} per order`}>
       <div className="grid gap-4 p-3 lg:grid-cols-2">
-      <div className="flex flex-col gap-3">
-        <div className="flex rounded-sm bg-white/[0.04] p-0.5">
-          <Pill id="side" active={buy} tone="bg-up/25" onClick={() => setSide("bid")}>Buy</Pill>
-          <Pill id="side" active={!buy} tone="bg-down/25" onClick={() => setSide("ask")}>Sell</Pill>
-        </div>
+        <div className="flex flex-col gap-3">
+          <div className="flex rounded-sm bg-white/[0.04] p-0.5">
+            <Pill id="side" active={buy} tone="bg-up/25" onClick={() => setSide("bid")}>Buy</Pill>
+            <Pill id="side" active={!buy} tone="bg-down/25" onClick={() => setSide("ask")}>Sell</Pill>
+          </div>
 
-        <div className="flex border-b border-white/10 text-sm">
-          {(["limit", "market"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setKind(k)}
-              className={`relative px-3 pb-2 capitalize transition-colors ${kind === k ? "text-white" : "text-white/45 hover:text-white/75"}`}
-            >
-              {k}
-              {kind === k && <motion.span layoutId="kind" className="absolute inset-x-0 -bottom-px h-px bg-white" />}
-            </button>
-          ))}
-        </div>
+          <div className="flex border-b border-white/10 text-sm">
+            {(["limit", "market"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setKind(k)}
+                className={`relative px-3 pb-2 capitalize transition-colors ${kind === k ? "text-white" : "text-white/45 hover:text-white/75"}`}
+              >
+                {k}
+                {kind === k && <motion.span layoutId="kind" className="absolute inset-x-0 -bottom-px h-px bg-white" />}
+              </button>
+            ))}
+          </div>
 
-        <p className="hidden min-h-4 text-[11px] text-white/40 lg:block">{problem && status === "open" ? problem : "\u00a0"}</p>
-      </div>
-      <div className="flex flex-col gap-3">
-        {kind === "limit" ? (
+          <p className="hidden min-h-4 text-[11px] text-white/40 lg:block">{problem && status === "open" ? problem : "\u00a0"}</p>
+        </div>
+        <div className="flex flex-col gap-3">
+          {kind === "limit" ? (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[10px] uppercase tracking-[0.12em] text-white/40">Price</span>
+              <span className="flex items-center rounded-sm border border-white/15 focus-within:border-white/50">
+                <input
+                  inputMode="decimal"
+                  value={priceText}
+                  onChange={(e) => setPriceText(e.target.value)}
+                  className="tabular w-full bg-transparent px-3 py-2 font-mono text-sm outline-none"
+                />
+                <button type="button" aria-label="Lower price" onClick={() => step(-1)} className="px-3 text-white/50 hover:text-white">−</button>
+                <button type="button" aria-label="Raise price" onClick={() => step(1)} className="px-3 text-white/50 hover:text-white">+</button>
+              </span>
+            </label>
+          ) : (
+            <p className="rounded-sm border border-white/10 px-3 py-2 text-xs text-white/50">
+              Fills at the best available prices. Rejected if the other side is empty.
+            </p>
+          )}
+
           <label className="flex flex-col gap-1.5">
-            <span className="text-[10px] uppercase tracking-[0.12em] text-white/40">Price</span>
-            <span className="flex items-center rounded-sm border border-white/15 focus-within:border-white/50">
-              <input
-                inputMode="decimal"
-                value={priceText}
-                onChange={(e) => setPriceText(e.target.value)}
-                className="tabular w-full bg-transparent px-3 py-2 font-mono text-sm outline-none"
-              />
-              <button type="button" aria-label="Lower price" onClick={() => step(-1)} className="px-3 text-white/50 hover:text-white">−</button>
-              <button type="button" aria-label="Raise price" onClick={() => step(1)} className="px-3 text-white/50 hover:text-white">+</button>
-            </span>
+            <span className="text-[10px] uppercase tracking-[0.12em] text-white/40">Quantity</span>
+            <input
+              inputMode="numeric"
+              value={qtyText}
+              onChange={(e) => setQtyText(e.target.value.replace(/[^0-9]/g, ""))}
+              className="tabular rounded-sm border border-white/15 bg-transparent px-3 py-2 font-mono text-sm outline-none focus:border-white/50"
+            />
           </label>
-        ) : (
-          <p className="rounded-sm border border-white/10 px-3 py-2 text-xs text-white/50">
-            Fills at the best available prices. Rejected if the other side is empty.
-          </p>
-        )}
 
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[10px] uppercase tracking-[0.12em] text-white/40">Quantity</span>
-          <input
-            inputMode="numeric"
-            value={qtyText}
-            onChange={(e) => setQtyText(e.target.value.replace(/[^0-9]/g, ""))}
-            className="tabular rounded-sm border border-white/15 bg-transparent px-3 py-2 font-mono text-sm outline-none focus:border-white/50"
-          />
-        </label>
+          <div className="grid grid-cols-4 gap-1.5">
+            {QUICK.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setQtyText(String(Math.min(q, maxQty)))}
+                className="rounded-sm border border-white/10 py-1 font-mono text-xs text-white/60 transition-colors hover:border-white/30 hover:text-white"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
 
-        <div className="grid grid-cols-4 gap-1.5">
-          {QUICK.map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => setQtyText(String(Math.min(q, maxQty)))}
-              className="rounded-sm border border-white/10 py-1 font-mono text-xs text-white/60 transition-colors hover:border-white/30 hover:text-white"
-            >
-              {q}
-            </button>
-          ))}
+          <motion.button
+            type="button"
+            onClick={submit}
+            disabled={problem !== null}
+            whileTap={problem ? undefined : { scale: 0.98 }}
+            className={`rounded-sm py-2.5 text-sm font-semibold text-black transition-opacity disabled:cursor-not-allowed disabled:opacity-35 ${buy ? "bg-up" : "bg-down"}`}
+          >
+            {buy ? "Buy" : "Sell"} {kind === "limit" ? "limit" : "market"}
+          </motion.button>
+
+          <p className="min-h-4 text-[11px] text-white/40 lg:hidden">{problem && status === "open" ? problem : "\u00a0"}</p>
         </div>
-
-        <motion.button
-          type="button"
-          onClick={submit}
-          disabled={problem !== null}
-          whileTap={problem ? undefined : { scale: 0.98 }}
-          className={`rounded-sm py-2.5 text-sm font-semibold text-black transition-opacity disabled:cursor-not-allowed disabled:opacity-35 ${buy ? "bg-up" : "bg-down"}`}
-        >
-          {buy ? "Buy" : "Sell"} {kind === "limit" ? "limit" : "market"}
-        </motion.button>
-
-        <p className="min-h-4 text-[11px] text-white/40 lg:hidden">{problem && status === "open" ? problem : "\u00a0"}</p>
-      </div>
       </div>
     </Panel>
   );
